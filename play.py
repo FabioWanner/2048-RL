@@ -33,7 +33,7 @@ class Play2048:
     def __init__(
         self,
         board_size: int = 4,
-        engine_factory: Callable[[int, int | None], Engine2048] = Engine2048,
+        engine_factory: Callable[[int, int, int | None], Engine2048] = Engine2048,
         network_factory: Callable[
             [int, int, torch.device | None], Network
         ] = DQNConvolutional,
@@ -41,7 +41,7 @@ class Play2048:
         device: torch.device | None = None,
         seed: int | None = None,
     ):
-        self.engine = engine_factory(board_size, seed)
+        self.engine = engine_factory(board_size, 0, seed)
         self.network = network_factory(board_size, 4, device).to(device)
 
         if network_parameters:

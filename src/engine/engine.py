@@ -18,27 +18,39 @@ class Direction(Enum):
 
 
 class Engine2048:
-    init_choices = [0, 2]
+    init_choices = [2]
     spawn_choices = [2] * 9 + [4]
 
-    def __init__(self, board_size: int, seed: int | None = None):
+    def __init__(self, board_size: int, difficulty: int = 0, seed: int | None = None):
         self.board_size = board_size
+        self.difficulty = difficulty
         self.rng = Random(seed)
-        self.state = self.generate_state(board_size, self.init_choices, self.rng.choice)
+        self.state = self.generate_state(
+            board_size, self.init_choices, self.rng.choice, difficulty
+        )
         self.score = 0
 
     @staticmethod
     def generate_state(
-        size: int, choices: List[int | None], choice_fn: Callable[[Sequence[int]], int]
+        size: int,
+        choices: List[int | None],
+        choice_fn: Callable[[Sequence[int]], int],
+        boulders: int,
     ) -> State:
-        state = [choice_fn(choices) for _ in range(size * size)]
+        if boulders >= size * size - 3:
+            raise ValueError("Too many boulders")
 
-        if all(v == 0 for v in state):
-            return Engine2048.generate_state(size, choices, choice_fn)
-        return [state[i : i + size] for i in range(0, len(state), size)]
+        state = [[0] * size for _ in range(size)]
+        for _ in range(boulders):
+            state = Engine2048.spawn_random(state, [-1], choice_fn)
+
+        for _ in range(2):
+            state = Engine2048.spawn_random(state, choices, choice_fn)
+
+        return state
 
     @staticmethod
-    def merge_row_left(row: StateRow) -> Tuple[StateRow, int]:
+    def merge_partial_row_left(row: StateRow) -> Tuple[StateRow, int]:
         row_length = len(row)
         row = [e for e in row if e != 0]
 
@@ -59,6 +71,37 @@ class Engine2048:
         if len(merged_row) < row_length:
             merged_row.extend([0] * (row_length - len(merged_row)))
         return merged_row, row_score
+
+    @staticmethod
+    def merge_row_left(row: StateRow) -> Tuple[StateRow, int]:
+        partial_rows: List[List[int]] = [[]]
+
+        index = 0
+        for value in row:
+            if value != -1:
+                partial_rows[index].append(value)
+            if value == -1:
+                if len(partial_rows[index]) != 0:
+                    partial_rows.append([])
+                    index += 1
+                partial_rows[index].append(value)
+                partial_rows.append([])
+                index += 1
+
+        merged_row: StateRow = []
+        merge_score = 0
+        for partial_row in partial_rows:
+            if len(partial_row) == 1 and partial_row[0] == -1:
+                merged_row.append(-1)
+                continue
+
+            merged_partial_row, partial_row_score = Engine2048.merge_partial_row_left(
+                partial_row
+            )
+            merged_row.extend(merged_partial_row)
+            merge_score += partial_row_score
+
+        return merged_row, merge_score
 
     @staticmethod
     def merge_left(state: State) -> Tuple[State, int]:
@@ -165,6 +208,6 @@ class Engine2048:
 
     def reset(self):
         self.state = self.generate_state(
-            self.board_size, self.init_choices, self.rng.choice
+            self.board_size, self.init_choices, self.rng.choice, self.difficulty
         )
         self.score = 0

@@ -1,6 +1,5 @@
 from random import Random
 from typing import Callable, Sequence, Any
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -19,17 +18,19 @@ def choice_fn() -> Callable[[Sequence[Any]], Any]:
     return rng.choice
 
 
-def test_generate_state(choice_fn):
-    result_state = Engine2048.generate_state(3, [0, 3, 7], choice_fn)
-    assert result_state == [[3, 3, 0], [3, 7, 3], [3, 3, 3]]
+def test_generate_state_exceeding_maximum_number_of_borders_raises(choice_fn):
+    with pytest.raises(ValueError):
+        Engine2048.generate_state(2, [], choice_fn, 2)
 
 
-def test_generate_state_does_never_return_all_zero_tiles():
-    choice_mock = MagicMock()
-    choice_mock.side_effect = [0, 0, 0, 0, 0, 0, 0, 1]
-    result_state = Engine2048.generate_state(2, [], choice_mock)
+def test_generate_state_without_boulders(choice_fn):
+    result_state = Engine2048.generate_state(3, [3, 7], choice_fn, 0)
+    assert result_state == [[7, 0, 0], [0, 0, 0], [7, 0, 0]]
 
-    assert result_state == [[0, 0], [0, 1]]
+
+def test_generate_state_with_boulders(choice_fn):
+    result_state = Engine2048.generate_state(3, [3], choice_fn, 2)
+    assert result_state == [[-1, 0, 0], [0, 3, 3], [-1, 0, 0]]
 
 
 @pytest.mark.parametrize(
@@ -64,6 +65,20 @@ def test_merge(initial_state, direction, expected_state, expected_score):
     assert result_score == expected_score
 
 
+@pytest.mark.parametrize(
+    "initial_state, expected_state",
+    [
+        ([0, -1, 2, 2], [0, -1, 4, 0]),
+        ([-1, 2, 2, 2], [-1, 4, 2, 0]),
+        ([2, 2, 2, -1], [4, 2, 0, -1]),
+    ],
+)
+def test_merge_row_left_with_boulder(initial_state, expected_state):
+    result_state, result_score = Engine2048.merge_row_left(initial_state)
+
+    assert result_state == expected_state
+
+
 @pytest.mark.parametrize("direction", [None, 4, "string"])
 def test_merge_in_unsupported_direction(initial_state, direction):
     with pytest.raises(UnsupportedDirection):
@@ -90,7 +105,7 @@ def test_spawn_random(initial_state, choice_fn):
 
 def test_engine_init():
     engine = Engine2048(board_size=3, seed=0)
-    assert engine.state == [[2, 2, 0], [2, 2, 2], [2, 2, 2]]
+    assert engine.state == [[2, 0, 0], [0, 0, 0], [2, 0, 0]]
     assert engine.game_over == False
     assert engine.score == 0
 
